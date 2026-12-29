@@ -1,0 +1,2 @@
+-keepclassmembers class com.deepal.s7cluster.S7NativeBridge { *; }
+-keep class android.webkit.JavascriptInterface { *; }

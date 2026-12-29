@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">深蓝 S7 仪表</string>
+    <string name="notif_title">深蓝 S7 手机仪表</string>
+    <string name="notif_text">GPS 仪表运行中 · 点击返回</string>
+    <string name="notif_channel">仪表运行通知</string>
+</resources>

@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#060b13">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>深蓝 S7 · 手机仪表原型 (零硬件)</title>
+<style>
+  :root{
+    --bg:#060b13; --panel:#0d1624; --panel2:#111e30; --line:#1c3048;
+    --txt:#e8f3ff; --dim:#7f99b5; --dim2:#4c6580;
+    --cyan:#22d3ee; --blue:#38bdf8; --green:#34d399; --amber:#fbbf24; --red:#ff5a5f;
+    --glow:rgba(34,211,238,.22);
+    --mono:"DIN Alternate","Bahnschrift","SF Pro Display","Roboto Condensed",ui-monospace,Consolas,monospace;
+    --sans:"PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#03060b;color:var(--txt);font-family:var(--sans);overflow:hidden;user-select:none}
+  #app{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 0%,#0c1626 0%,#03060b 70%)}
+
+  .dash{
+    position:relative;width:100vw;height:100dvh;display:flex;flex-direction:column;
+    background:linear-gradient(155deg,#08111d 0%,#060b13 55%,#091321 100%);
+    overflow:hidden;
+  }
+  @media (min-width:860px) and (min-height:520px){
+    .dash{width:min(96vw,1320px);height:auto;aspect-ratio:2.17/1;max-height:92dvh;border-radius:22px;border:1px solid #1b2c42;box-shadow:0 30px 90px rgba(0,0,0,.75),0 0 0 1px rgba(34,211,238,.06) inset}
+  }
+  .dash::before{content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(circle at 22% 48%,rgba(34,211,238,.075),transparent 42%),
+               radial-gradient(circle at 82% 40%,rgba(56,189,248,.055),transparent 38%);}
+
+  /* ---------- top status ---------- */
+  .topbar{position:relative;z-index:3;height:7.2%;min-height:34px;display:flex;align-items:center;gap:14px;
+    padding:0 clamp(12px,2.4vw,30px);border-bottom:1px solid var(--line);background:rgba(8,16,27,.65)}
+  .brand{display:flex;align-items:center;gap:8px;font-size:clamp(10px,1.05vw,13px);font-weight:700;letter-spacing:.12em;color:#d7ecff;white-space:nowrap}
+  .brand i{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+  .top-meta{display:flex;align-items:center;gap:clamp(8px,1.4vw,18px);margin-left:auto;font-size:clamp(9px,.95vw,12px);color:var(--dim);white-space:nowrap}
+  .pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);background:rgba(17,30,48,.85);font-variant-numeric:tabular-nums}
+  .pill b{color:var(--txt);font-weight:600}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--dim2)}
+  .dot.ok{background:var(--green);box-shadow:0 0 8px var(--green)}
+  .dot.warn{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+  .dot.err{background:var(--red);box-shadow:0 0 8px var(--red)}
+  .clock{font-family:var(--mono);font-size:clamp(12px,1.25vw,16px);font-weight:700;color:#d9ecff;letter-spacing:.04em}
+
+  /* ---------- main grid ---------- */
+  .main{position:relative;z-index:2;flex:1;min-height:0;display:grid;
+    grid-template-columns:1.16fr .78fr 1.02fr;gap:clamp(8px,1.3vw,18px);
+    padding:clamp(8px,1.5vh,18px) clamp(10px,2vw,26px)}
+  .col{min-height:0;display:flex;flex-direction:column;gap:clamp(6px,1vh,12px)}
+
+  .card{background:linear-gradient(180deg,rgba(17,30,48,.72),rgba(11,20,33,.72));border:1px solid var(--line);
+    border-radius:clamp(10px,1.1vw,16px);padding:clamp(8px,1.1vw,16px);position:relative;overflow:hidden}
+  .card-t{font-size:clamp(9px,.88vw,11px);letter-spacing:.14em;color:var(--dim2);font-weight:700;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .card-t span{color:var(--dim);letter-spacing:0;font-weight:500}
+
+  /* left: speed */
+  .speed-card{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:clamp(4px,.8vh,10px)}
+  .gauge{position:relative;height:min(76%,244px);max-width:90%;aspect-ratio:1;container-type:inline-size;display:flex;align-items:center;justify-content:center}
+  .gauge svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  .gauge .track{fill:none;stroke:#182b42;stroke-width:7;stroke-linecap:round}
+  .gauge .fill{fill:none;stroke:url(#spdGrad);stroke-width:7;stroke-linecap:round;filter:drop-shadow(0 0 8px var(--glow));transition:stroke-dashoffset .16s linear}
+  .gauge .tick{stroke:#2a425e;stroke-width:1.5}
+  .speed-num{font-family:var(--mono);font-size:clamp(42px,8.5vw,110px);font-size:clamp(42px,40cqw,114px);line-height:.9;font-weight:800;letter-spacing:-.04em;
+    font-variant-numeric:tabular-nums;color:#f2f9ff;text-shadow:0 0 34px rgba(34,211,238,.22);transform:translateY(-2%)}
+  .speed-unit{font-family:var(--mono);font-size:clamp(10px,1vw,13px);letter-spacing:.22em;color:var(--dim);margin-top:clamp(2px,.6vh,8px)}
+  .speed-sub{display:flex;align-items:center;gap:clamp(10px,1.6vw,22px);margin-top:clamp(4px,1vh,12px);width:100%;justify-content:center}
+  .gear{padding:3px 12px;border-radius:7px;background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.35);
+    font-family:var(--mono);font-weight:800;font-size:clamp(12px,1.3vw,17px);color:var(--cyan)}
+  .gear.idle{background:rgba(127,153,181,.1);border-color:var(--line);color:var(--dim)}
+  .limit{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:clamp(11px,1.1vw,14px);font-weight:700;color:var(--dim)}
+  .limit .ring{width:clamp(20px,2.1vw,28px);height:clamp(20px,2.1vw,28px);border-radius:50%;border:3px solid #e2555a;display:grid;place-items:center;font-size:.72em;color:#fff}
+  .limit.over .ring{animation:pulse .8s infinite;background:rgba(255,90,95,.25)}
+  @keyframes pulse{50%{box-shadow:0 0 0 6px rgba(255,90,95,.18)}}
+  .acc-bar{height:clamp(16px,3vh,30px);display:flex;align-items:center;gap:8px;width:100%;font-size:clamp(9px,.9vw,11px);color:var(--dim2)}
+  .acc-track{flex:1;height:6px;border-radius:99px;background:#15253a;position:relative;overflow:hidden}
+  .acc-track::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:#35506e}
+  .acc-fill{position:absolute;top:0;bottom:0;border-radius:99px;transition:left .1s,width .1s;background:var(--blue)}
+  .acc-fill.pos{background:var(--green)} .acc-fill.neg{background:var(--amber)}
+
+  /* middle: driving telemetry */
+  .gcard{flex:1.05;display:flex;flex-direction:column}
+  .g-body{flex:1;display:flex;align-items:center;justify-content:center;gap:clamp(8px,1vw,15px);min-height:0}
+  .g-pad{position:relative;height:min(70%,132px);max-width:52%;aspect-ratio:1;border-radius:50%;border:1px solid var(--line);
+    background:radial-gradient(circle,#132338 0%,#0b1523 70%);flex-shrink:0}
+  .g-pad::before,.g-pad::after{content:"";position:absolute;background:#20354f}
+  .g-pad::before{left:50%;top:8%;bottom:8%;width:1px} .g-pad::after{top:50%;left:8%;right:8%;height:1px}
+  .g-ring{position:absolute;inset:22%;border-radius:50%;border:1px dashed #26405d}
+  .g-dot{position:absolute;width:clamp(10px,1.05vw,14px);height:clamp(10px,1.05vw,14px);border-radius:50%;
+    background:var(--cyan);box-shadow:0 0 12px var(--cyan);left:50%;top:50%;transform:translate(-50%,-50%);transition:left .09s,top .09s,background .2s}
+  .g-readout{display:flex;flex-direction:column;gap:clamp(4px,.8vh,9px);min-width:0}
+  .kv{display:flex;flex-direction:column}
+  .kv .k{font-size:clamp(8px,.78vw,10px);color:var(--dim2);letter-spacing:.08em}
+  .kv .v{font-family:var(--mono);font-size:clamp(13px,1.45vw,20px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .kv .v small{font-size:.55em;color:var(--dim);font-weight:500;margin-left:2px}
+  .compass-card{flex:.62;display:flex;align-items:center;gap:clamp(8px,1vw,14px)}
+  .compass{width:clamp(34px,4vw,54px);height:clamp(34px,4vw,54px);flex-shrink:0;position:relative;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;background:#0c1726}
+  .compass .needle{width:2px;height:70%;background:linear-gradient(180deg,var(--cyan) 0 50%,#39536f 50% 100%);border-radius:2px;transform-origin:center;transition:transform .2s}
+  .compass .n{position:absolute;top:2px;font-size:8px;color:var(--dim2);font-weight:700}
+  .trip-card{flex:.95;display:grid;grid-template-columns:1fr 1fr;gap:clamp(4px,.6vh,10px) clamp(6px,1vw,14px);align-content:center}
+  .trip-item .k{font-size:clamp(8px,.78vw,10px);color:var(--dim2)}
+  .trip-item .v{font-family:var(--mono);font-size:clamp(14px,1.55vw,22px);font-weight:700;font-variant-numeric:tabular-nums}
+  .trip-item .v small{font-size:.52em;color:var(--dim);font-weight:500;margin-left:2px}
+
+  /* right: vehicle energy */
+  .energy-card{flex:1.05;display:flex;flex-direction:column}
+  .energy-top{flex:1;display:flex;align-items:center;gap:clamp(10px,1.3vw,18px);min-height:0}
+  .soc-ring{position:relative;height:min(72%,140px);max-width:48%;aspect-ratio:1;flex-shrink:0;display:grid;place-items:center}
+  .soc-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+  .soc-v{font-family:var(--mono);font-size:clamp(24px,3.3vw,46px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+  .soc-v small{font-size:.42em;color:var(--dim);margin-left:1px}
+  .soc-cap{font-size:clamp(8px,.8vw,10px);color:var(--dim2);margin-top:4px;letter-spacing:.1em}
+  .energy-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:clamp(5px,.9vh,12px)}
+  .range-num{font-family:var(--mono);font-size:clamp(26px,3.4vw,46px);font-weight:800;line-height:1;color:#e9faff;font-variant-numeric:tabular-nums}
+  .range-num small{font-size:.4em;color:var(--dim);font-weight:500;margin-left:3px}
+  .status-line{display:flex;align-items:center;gap:6px;font-size:clamp(9px,.9vw,12px);color:var(--dim)}
+  .status-line b{color:var(--txt);font-weight:600}
+  .status-line .badge{padding:2px 7px;border-radius:5px;font-size:.88em;background:#16273c;border:1px solid var(--line);color:var(--dim)}
+  .status-line .badge.on{background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.4);color:var(--green)}
+  .stale{color:var(--amber)!important}
+  .energy-bottom{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:clamp(4px,.7vh,10px);padding-top:clamp(5px,.8vh,10px);border-top:1px solid var(--line)}
+  .eb .k{font-size:clamp(8px,.76vw,10px);color:var(--dim2)}
+  .eb .v{font-family:var(--mono);font-size:clamp(12px,1.25vw,17px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .eb .v small{font-size:.55em;color:var(--dim);font-weight:500}
+
+  /* ---------- bottom bar ---------- */
+  .bottombar{position:relative;z-index:3;height:8.2%;min-height:40px;display:flex;align-items:center;gap:clamp(6px,1vw,12px);
+    padding:0 clamp(10px,2vw,26px);border-top:1px solid var(--line);background:rgba(8,16,27,.78)}
+  .source-txt{font-size:clamp(9px,.9vw,12px);color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .source-txt b{color:var(--cyan);font-weight:600}
+  .btns{display:flex;gap:clamp(4px,.6vw,9px);margin-left:auto;flex-shrink:0}
+  button{font-family:var(--sans);cursor:pointer;border:1px solid var(--line);background:rgba(19,34,54,.9);color:var(--dim);
+    border-radius:8px;padding:clamp(5px,.7vh,9px) clamp(8px,1vw,15px);font-size:clamp(10px,.95vw,13px);font-weight:600;white-space:nowrap;transition:.15s}
+  button:hover{border-color:#31587d;color:var(--txt)}
+  button.active{background:rgba(34,211,238,.15);border-color:rgba(34,211,238,.55);color:var(--cyan)}
+  button.primary{background:var(--cyan);border-color:var(--cyan);color:#04121b}
+
+  /* ---------- notice / overlays ---------- */
+  .notice{position:absolute;left:50%;top:calc(7.2% + 10px);transform:translateX(-50%);z-index:8;max-width:88%;
+    background:rgba(20,34,52,.96);border:1px solid #2c4a6b;border-radius:10px;padding:9px 14px;
+    font-size:clamp(10px,1vw,13px);color:#cfe6ff;display:flex;align-items:center;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  .notice.hidden{display:none}
+  .notice b{color:var(--amber)}
+  .notice button{padding:3px 9px;font-size:11px}
+
+  .sheet{position:absolute;z-index:10;right:clamp(8px,2vw,26px);bottom:calc(8.2% + 10px);width:min(390px,88vw);max-height:76%;
+    overflow-y:auto;background:rgba(11,20,33,.98);border:1px solid #28435f;border-radius:14px;padding:16px 18px;
+    box-shadow:0 24px 60px rgba(0,0,0,.7);display:none}
+  .sheet.open{display:block}
+  .sheet h3{margin:0 0 12px;font-size:14px;letter-spacing:.08em;color:var(--cyan);display:flex;justify-content:space-between;align-items:center}
+  .sheet h3 span{font-size:11px;color:var(--dim);font-weight:500;letter-spacing:0}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:11px;color:var(--dim);margin-bottom:5px}
+  .field input[type=number],.field input[type=text],.field input[type=password],.field select{width:100%;background:#0a1422;border:1px solid var(--line);
+    border-radius:7px;color:var(--txt);padding:7px 9px;font-size:13px;font-family:var(--mono);outline:none}
+  .field input:focus,.field select:focus{border-color:var(--cyan)}
+  .row{display:flex;gap:8px;align-items:center}
+  .row>*{flex:1}
+  .range-row{display:flex;align-items:center;gap:10px}
+  .range-row input[type=range]{flex:1;accent-color:var(--cyan)}
+  .range-row b{font-family:var(--mono);font-size:12px;min-width:48px;text-align:right;color:var(--txt)}
+  .hint{font-size:10px;color:var(--dim2);line-height:1.55;margin:6px 0 12px}
+  .divider{height:1px;background:var(--line);margin:14px 0}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  .actions button{flex:1}
+
+  .rotate{position:absolute;inset:0;z-index:20;background:#050a12;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px}
+  .rotate .ico{font-size:44px;color:var(--cyan);animation:rot 2.4s ease-in-out infinite}
+  @keyframes rot{0%,25%{transform:rotate(0)}60%,90%{transform:rotate(90deg)}100%{transform:rotate(0)}}
+  .rotate h2{font-size:18px;margin:0} .rotate p{font-size:12px;color:var(--dim);max-width:280px;line-height:1.6;margin:0}
+  @media (orientation:portrait) and (max-width:859px){ .rotate{display:flex} }
+</style>
+</head>
+<body>
+<div id="app">
+<div class="dash" id="dash">
+
+  <!-- top -->
+  <div class="topbar">
+    <div class="brand"><i></i>DEEPAL S7 · PHONE CLUSTER</div>
+    <div class="top-meta">
+      <span class="pill"><span class="dot" id="gpsDot"></span>GPS <b id="gpsAcc">--</b></span>
+      <span class="pill"><span class="dot" id="cloudDot"></span>车况 <b id="cloudAge">手动</b></span>
+      <span class="pill" id="wakePill" style="display:none"><span class="dot ok"></span>常亮</span>
+      <span class="clock" id="clock">--:--:--</span>
+    </div>
+  </div>
+
+  <div class="notice" id="notice">
+    <span>⚠ <b>零硬件原型</b>：车速来自 GPS（有 1~2 秒延迟），电量/续航为手动或云端同步，<b>不能替代原车 AR-HUD</b>。</span>
+    <button onclick="document.getElementById('notice').classList.add('hidden')">知道了</button>
+  </div>
+
+  <!-- main -->
+  <div class="main">
+    <!-- LEFT: speed -->
+    <div class="col">
+      <div class="card speed-card">
+        <div class="gauge">
+          <svg viewBox="0 0 240 240">
+            <defs><linearGradient id="spdGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#38bdf8"/><stop offset="65%" stop-color="#22d3ee"/><stop offset="100%" stop-color="#fbbf24"/></linearGradient></defs>
+            <path class="track" id="spdTrack"/>
+            <path class="fill" id="spdFill"/>
+            <g id="ticks"></g>
+          </svg>
+          <div style="display:flex;flex-direction:column;align-items:center">
+            <div class="speed-num" id="spd">0</div>
+            <div class="speed-unit">KM / H</div>
+          </div>
+        </div>
+        <div class="speed-sub">
+          <span class="gear idle" id="gear">N</span>
+          <span class="limit" id="limitBox"><span class="ring" id="limitNum">--</span><span id="limitTxt">未设限速</span></span>
+        </div>
+        <div class="acc-bar">
+          <span>减速</span><div class="acc-track"><div class="acc-fill" id="accFill"></div></div><span>加速</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- MIDDLE -->
+    <div class="col">
+      <div class="card gcard">
+        <div class="card-t">动态 G 值 <span id="gSrc">等待传感器</span></div>
+        <div class="g-body">
+          <div class="g-pad"><div class="g-ring"></div><div class="g-dot" id="gDot"></div></div>
+          <div class="g-readout">
+            <div class="kv"><span class="k">当前 G</span><span class="v" id="gNow">0.00<small>g</small></span></div>
+            <div class="kv"><span class="k">峰值 G</span><span class="v" id="gPeak">0.00<small>g</small></span></div>
+            <div class="kv"><span class="k">急加速 / 急刹</span><span class="v" id="gEvents">0 / 0</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="card compass-card">
+        <div class="compass"><span class="n">N</span><div class="needle" id="needle"></div></div>
+        <div class="kv" style="flex:1"><span class="k">航向 / 海拔</span><span class="v" id="heading">--<small> · -- m</small></span></div>
+      </div>
+      <div class="card trip-card">
+        <div class="trip-item"><div class="k">本次里程</div><div class="v" id="tripKm">0.0<small>km</small></div></div>
+        <div class="trip-item"><div class="k">行驶时长</div><div class="v" id="tripMin">0<small>min</small></div></div>
+        <div class="trip-item"><div class="k">最高车速</div><div class="v" id="tripMax">0<small>km/h</small></div></div>
+        <div class="trip-item"><div class="k">平均电耗*</div><div class="v" id="tripKwh">--<small>kWh/100km</small></div></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: energy -->
+    <div class="col">
+      <div class="card energy-card">
+        <div class="card-t">车辆能量 <span style="display:flex;gap:6px"><button style="padding:2px 8px;font-size:10px" onclick="toggleSheet('obd')" id="obdTag">OBD 未连接</button><button style="padding:2px 8px;font-size:10px" onclick="toggleSheet('energy')">编辑 / 同步</button></span></div>
+        <div class="energy-top">
+          <div class="soc-ring">
+            <svg viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="50" fill="none" stroke="#172a40" stroke-width="9"/>
+              <circle id="socArc" cx="60" cy="60" r="50" fill="none" stroke="url(#spdGrad)" stroke-width="9" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+            </svg>
+            <div style="text-align:center"><div class="soc-v" id="soc">--<small>%</small></div><div class="soc-cap">BATTERY SOC</div></div>
+          </div>
+          <div class="energy-info">
+            <div><div class="card-t" style="margin-bottom:2px">表显续航</div><div class="range-num" id="range">--<small>km</small></div></div>
+            <div class="status-line"><span id="reevLabel">增程器</span> <span class="badge" id="reev">未同步</span></div>
+            <div class="status-line">数据源 <b id="srcLabel">演示数据</b></div>
+          </div>
+        </div>
+        <div class="energy-bottom">
+          <div class="eb"><div class="k" id="eb1k">电池容量</div><div class="v" id="eb1v">31.73<small>kWh</small></div></div>
+          <div class="eb"><div class="k" id="eb2k">SOC 基准</div><div class="v" id="eb2v">--<small>%</small></div></div>
+          <div class="eb"><div class="k" id="eb3k">已用电量</div><div class="v" id="eb3v">--<small>kWh</small></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- bottom -->
+  <div class="bottombar">
+    <div class="source-txt" id="srcTxt">模式：<b>演示</b> · GPS 未启动 · 点「实时 GPS」开始</div>
+    <div class="btns">
+      <button id="btnDemo" class="active" onclick="setMode('demo')">演示</button>
+      <button id="btnGps" onclick="setMode('gps')">实时 GPS</button>
+      <button id="btnObd" onclick="toggleSheet('obd')">OBD</button>
+      <button onclick="toggleSheet('energy')">车况</button>
+      <button onclick="toggleSheet('settings')">设置</button>
+      <button onclick="toggleFullscreen()">全屏</button>
+    </div>
+  </div>
+
+  <!-- OBD sheet -->
+  <div class="sheet" id="sheet-obd">
+    <h3>BLE OBD 真实车况 <span>ATSP6 · 只读</span></h3>
+    <div class="hint">插入 BLE ELM327（如 Vgate iCar Pro BLE / OBDLink MX+）到方向盘下方 OBD 口，点火或 READY 后连接。PID 参考 OBDb/Changan 与 ABRP Deepal S05 候选配置，<b>仅使用 01/22 只读命令</b>。</div>
+    <div class="actions"><button class="primary" id="btnObdConn" onclick="obdConnect()">连接 OBD 设备</button><button onclick="obdDisconnect()">断开</button></div>
+    <div id="obdScanList" style="margin-top:10px"></div>
+    <div class="field" style="margin-top:10px"><label>连接状态</label><div id="obdLog" style="font-family:var(--mono);font-size:11px;color:var(--dim);line-height:1.6;max-height:110px;overflow:auto">未连接</div></div>
+    <div class="divider"></div>
+    <div class="field"><label>SOC 公式（对照中控电量校准）</label>
+      <select id="obdSocMode"><option value="u16_div10">OBDb/Changan：(A*256+B)/10</option><option value="u8">ABRP S05：单字节 A</option></select>
+    </div>
+    <div class="field"><label>电流偏移量（对照功率/充放电校准）</label>
+      <select id="obdCurMode" onchange="onCurMode()"><option value="-1000">OBDb/Changan：-1000 A</option><option value="-601.5">ABRP S05：-601.5 A</option><option value="custom">自定义</option></select>
+    </div>
+    <div class="field" id="obdCurCustomWrap" style="display:none"><label>自定义偏移 (A)</label><input id="obdCurOffset" type="number" step="0.1" value="-1000"></div>
+    <div class="field"><label>可选 PID</label>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--dim)">
+        <label><input type="checkbox" id="obdUseEsp" checked> ESP 车身 G 值 (780 FD05)</label>
+        <label><input type="checkbox" id="obdUseSpeed" checked> 标准车速 (010D)</label>
+      </div>
+    </div>
+    <div class="hint">⚠ 不同年款/电池的私有 PID 字节定义可能不同。首次使用请停车对照中控：<b>SOC 必须一致</b>；静止未充电时电流应接近 0 A，电压为 300~400 V 级别（增程版约 300 V 上下）。数值离谱时切换上面的公式选项。</div>
+    <div class="actions"><button onclick="obdSaveCal()">保存校准</button><button onclick="toggleSheet(null)">关闭</button></div>
+  </div>
+
+  <!-- energy sheet -->
+  <div class="sheet" id="sheet-energy">
+    <h3>车况数据接入 <span>零硬件 · 不接 OBD</span></h3>
+    <div class="hint">S7 的 SOC / 续航 / 增程器状态无法从手机传感器获得。可手动填入，或在 Home Assistant 已接入深蓝云端（如 ha-deepal-alternative）时通过 WebSocket 自动同步。</div>
+    <div class="row">
+      <div class="field"><label>电量 SOC (%)</label><input id="inSoc" type="number" min="0" max="100" step="1" placeholder="例如 78"></div>
+      <div class="field"><label>表显续航 (km)</label><input id="inRange" type="number" min="0" step="1" placeholder="例如 620"></div>
+    </div>
+    <div class="field"><label>增程器状态</label><select id="inReev"><option value="unknown">未知</option><option value="off">未介入 / 纯电</option><option value="on">发电中</option></select></div>
+    <div class="actions"><button class="primary" onclick="applyManual()">保存手动车况</button><button onclick="resetTrip()">重置行程统计</button></div>
+    <div class="divider"></div>
+    <div class="field"><label>Home Assistant WebSocket 地址（可选，需 HTTPS/WSS）</label><input id="haUrl" type="text" placeholder="wss://你的HA地址/api/websocket"></div>
+    <div class="field"><label>长期访问令牌</label><input id="haToken" type="password" placeholder="HA Long-Lived Access Token"></div>
+    <div class="row">
+      <div class="field"><label>SOC 实体</label><input id="haSoc" type="text" placeholder="sensor.deepal_soc"></div>
+      <div class="field"><label>续航实体</label><input id="haRange" type="text" placeholder="sensor.deepal_range"></div>
+    </div>
+    <div class="actions"><button onclick="connectHA()">连接 HA 同步</button><button onclick="disconnectHA()">断开</button></div>
+    <div class="hint" id="haStatus" style="margin-top:8px"></div>
+  </div>
+
+  <!-- settings sheet -->
+  <div class="sheet" id="sheet-settings">
+    <h3>仪表设置 <span>适配魅族 21 横屏</span></h3>
+    <div class="field"><label>限速提醒（0 = 关闭）</label>
+      <select id="setLimit" onchange="applySettings()"><option value="0">关闭</option><option value="40">40</option><option value="60">60</option><option value="80">80</option><option value="100">100</option><option value="120">120</option></select>
+    </div>
+    <div class="field"><label>GPS 平滑强度（越大越稳，响应越慢）</label><div class="range-row"><input id="setSmooth" type="range" min="1" max="9" step="1" value="5" oninput="applySettings()"><b id="setSmoothV">5</b></div></div>
+    <div class="field"><label>静止归零阈值 (km/h)</label><div class="range-row"><input id="setStop" type="range" min="0" max="8" step="1" value="3" oninput="applySettings()"><b id="setStopV">3</b></div></div>
+    <div class="field"><label>屏幕常亮（防熄屏）</label><div class="actions"><button id="btnWake" onclick="requestWake()">开启常亮</button><button onclick="releaseWake()">关闭</button></div></div>
+    <div class="divider"></div>
+    <div class="hint">部署要点：<br>1) 原生 App 已内置 GPS 与加速度传感器桥接，<b>无需 HTTPS</b>；若用浏览器版，则必须部署到 HTTPS（如 GitHub Pages）后「添加到主屏幕」。<br>2) Flyme 设置中关闭自动锁屏，并把亮度调高。<br>3) 横屏支架固定在方向盘右侧，避免遮挡原车 AR-HUD。<br>4) 本原型只读手机传感器，不访问车辆 CAN，不会触发任何车机写入。</div>
+    <div class="actions"><button onclick="toggleSheet(null)">关闭</button></div>
+  </div>
+
+  <!-- portrait rotate hint -->
+  <div class="rotate">
+    <div class="ico">▯</div>
+    <h2>请横屏使用</h2>
+    <p>把魅族 21 横向固定在支架上，仪表布局按车载横屏比例设计。点击「仍然竖屏」可跳过提示。</p>
+    <button onclick="document.querySelector('.rotate').style.display='none'">仍然竖屏</button>
+  </div>
+</div>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   Deepal S7 Phone Cluster — Zero-Hardware Prototype
+   数据来源：
+     A. GPS (geolocation) -> 车速 / 航向 / 海拔 / 里程
+     B. 运动传感器 (DeviceMotion/Orientation) -> G 值 / 转向
+     C. 车况：手动输入 或 Home Assistant WebSocket（云端，非 OBD）
+   所有估算字段均标注，绝不伪装成 CAN 实时数据。
+   ================================================================ */
+
+const BATTERY_KWH = 31.73; // 23款 S7 200MAX 增程版电池容量
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const fmt = (v,d=0) => Number.isFinite(v) ? v.toFixed(d) : "--";
+
+const state = {
+  mode:"demo",            // demo | gps
+  speed:0, speedRaw:0,
+  gpsOk:false, gpsAcc:null, gpsHeading:null, gpsAlt:null, satellites:-1,
+  gpsLastTs:0, lastPos:null,
+  smooth:5, stopThr:3, limit:0,
+  gLong:0, gLat:0, gTotal:0, gPeak:0,
+  gEvents:{acc:0,brake:0}, gLastEventTs:0,
+  heading:null,
+  trip:{km:0, driveSec:0, maxSpeed:0, socBase:null, kmAtBase:0},
+  vehicle:{soc:76, range:610, baseSoc:76, baseRange:610, reev:"off", source:"演示数据", ts:Date.now()},
+  wakeLock:null, haWs:null, haTimer:null,
+  obd:{connected:false, transport:null, hdr:"", timer:null, queue:Promise.resolve(),
+       soc:null, volt:null, curr:null, power:null, tmax:null, tmin:null, chg:null,
+       gLong:null, gLat:null, gTs:0, speed:null, speedTs:0, socMode:"u16_div10", curOffset:-1000},
+  lastTick:performance.now(), demoStart:performance.now()
+};
+
+/* ---------- gauge geometry ---------- */
+(function initGauge(){
+  const cx=120, cy=120, r=96, start=135, end=405; // 270° arc
+  const pt = deg => { const a=deg*Math.PI/180; return [cx+r*Math.cos(a), cy+r*Math.sin(a)]; };
+  const arc = (from,to) => { const [x1,y1]=pt(from),[x2,y2]=pt(to); return `M ${x1} ${y1} A ${r} ${r} 0 ${(to-from)>180?1:0} 1 ${x2} ${y2}`; };
+  $("spdTrack").setAttribute("d", arc(start,end));
+  const len = (end-start)*Math.PI/180*r;
+  const fill=$("spdFill"); fill.setAttribute("d",arc(start,end));
+  fill.setAttribute("stroke-dasharray",len); fill.setAttribute("stroke-dashoffset",len);
+  window.__arcLen = len;
+  let ticks="";
+  for(let v=0;v<=160;v+=20){
+    const a=start+(end-start)*v/160, rad=a*Math.PI/180;
+    const x1=cx+(r-13)*Math.cos(rad), y1=cy+(r-13)*Math.sin(rad);
+    const x2=cx+(r-8)*Math.cos(rad), y2=cy+(r-8)*Math.sin(rad);
+    ticks+=`<line class="tick" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
+  }
+  $("ticks").innerHTML=ticks;
+})();
+
+/* ---------- clock & render loop ---------- */
+function tick(){
+  const now=performance.now(), dt=Math.min(0.25,(now-state.lastTick)/1000);
+  state.lastTick=now;
+  if(state.mode==="gps"){
+    // GPS 超时保护：超过 6 秒无新定位则归零并显示信号丢失
+    if(state.gpsOk && Date.now()-state.gpsLastTs>6000){ state.speed=0; state.gpsOk=false; }
+  } else {
+    demoStep((now-state.demoStart)/1000, dt);
+  }
+  if(state.mode!=="demo" && state.obd.connected && state.obd.speed!=null && Date.now()-state.obd.speedTs<3000){
+    state.speed=state.obd.speed;
+  }
+  render();
+  requestAnimationFrame(tick);
+}
+
+function render(){
+  const d=new Date();
+  $("clock").textContent=d.toTimeString().slice(0,8);
+  const spd=Math.max(0,state.speed);
+  $("spd").textContent=Math.round(spd);
+  $("spdFill").setAttribute("stroke-dashoffset",window.__arcLen*(1-clamp(spd/160,0,1)));
+  const gear=$("gear");
+  if(spd<state.stopThr){ gear.textContent="P / N"; gear.classList.add("idle"); }
+  else { gear.textContent="D"; gear.classList.remove("idle"); }
+
+  // 限速
+  const lb=$("limitBox");
+  if(state.limit>0){
+    $("limitNum").textContent=state.limit;
+    $("limitTxt").textContent=spd>state.limit+3?"已超速":"限速";
+    lb.classList.toggle("over",spd>state.limit+3);
+  } else { $("limitNum").textContent="--"; $("limitTxt").textContent="未设限速"; lb.classList.remove("over"); }
+
+  const obdLive=state.obd.connected;
+  const espFresh=obdLive && Date.now()-state.obd.gTs<2000 && state.obd.gLong!=null;
+  const gLong=espFresh?state.obd.gLong:state.gLong;
+  const gLat=espFresh?state.obd.gLat:state.gLat;
+  if(espFresh) $("gSrc").textContent="OBD 车身 ESP";
+
+  // 加减速条
+  const af=$("accFill"), g=clamp(gLong,-0.6,0.6);
+  af.style.left=(g>=0?50:50+g/0.6*50)+"%";
+  af.style.width=(Math.abs(g)/0.6*50)+"%";
+  af.className="acc-fill "+(g>=0?"pos":"neg");
+
+  // G 值
+  const total=Math.hypot(gLong,gLat);
+  $("gNow").innerHTML=fmt(total,2)+"<small>g</small>";
+  $("gPeak").innerHTML=fmt(state.gPeak,2)+"<small>g</small>";
+  $("gEvents").textContent=state.gEvents.acc+" / "+state.gEvents.brake;
+  $("gDot").style.left=(50+clamp(gLat,-0.6,0.6)/0.6*42)+"%";
+  $("gDot").style.top=(50-clamp(gLong,-0.6,0.6)/0.6*42)+"%";
+  $("gDot").style.background=total>0.28?"var(--amber)":"var(--cyan)";
+
+  // 航向
+  const hdg=state.heading;
+  const dirs=["北","东北","东","东南","南","西南","西","西北"];
+  $("heading").innerHTML=(hdg==null?"--":Math.round(hdg)+"° "+dirs[Math.round(hdg/45)%8])+
+    "<small> · "+(state.gpsAlt==null?"--":Math.round(state.gpsAlt)+" m")+"</small>";
+  $("needle").style.transform=`rotate(${hdg==null?0:-hdg}deg)`;
+
+  // 行程
+  const curSoc=(obdLive && state.obd.soc!=null)?state.obd.soc:state.vehicle.soc;
+  $("tripKm").innerHTML=fmt(state.trip.km,1)+"<small>km</small>";
+  $("tripMin").innerHTML=Math.round(state.trip.driveSec/60)+"<small>min</small>";
+  $("tripMax").innerHTML=Math.round(state.trip.maxSpeed)+"<small>km/h</small>";
+  const dSoc = state.trip.socBase!=null && curSoc!=null ? state.trip.socBase-curSoc : null;
+  if(dSoc!=null && dSoc>0.5 && state.trip.km>0.3){
+    const used=dSoc/100*BATTERY_KWH;
+    $("tripKwh").innerHTML=fmt(used/state.trip.km*100,1)+"<small>kWh/100km</small>";
+    $("eb3v").innerHTML=fmt(used,1)+"<small>kWh</small>";
+  } else { $("tripKwh").innerHTML="--<small>kWh/100km</small>"; if(!obdLive) $("eb3v").innerHTML="--<small>kWh</small>"; }
+  if(!obdLive) $("eb2v").innerHTML=(state.trip.socBase==null?"--":fmt(state.trip.socBase,0)+"<small>%</small>");
+
+  // 能量
+  const v=state.vehicle, o=state.obd;
+  if(obdLive){
+    const soc=o.soc!=null?o.soc:v.soc;
+    const range=(soc!=null && v.baseSoc>0 && v.baseRange>0) ? v.baseRange*soc/v.baseSoc : v.range;
+    $("soc").innerHTML=(soc==null?"--":fmt(soc,1))+"<small>%</small>";
+    $("range").innerHTML=(range==null?"--":Math.round(range))+"<small>km</small>";
+    $("socArc").setAttribute("stroke-dashoffset",314.16*(1-clamp((soc||0)/100,0,1)));
+    $("reevLabel").textContent="电池功率";
+    const rb=$("reev");
+    rb.textContent=o.power==null?"--":fmt(o.power,2)+" kW · "+(o.power>0.5?"放电":o.power<-0.5?"充电":"待机");
+    rb.className="badge"+(o.power!=null?" on":"");
+    $("srcLabel").textContent="OBD CAN 实时"+(v.baseSoc>0?" · 续航折算":"");
+    $("eb1k").textContent="电池电压"; $("eb1v").innerHTML=fmt(o.volt,1)+"<small>V</small>";
+    $("eb2k").textContent="电池电流"; $("eb2v").innerHTML=fmt(o.curr,1)+"<small>A</small>";
+    $("eb3k").textContent="电池温度";
+    $("eb3v").innerHTML=(o.tmax==null?"--":fmt(o.tmax,0)+(o.tmin!=null?"~"+fmt(o.tmin,0):""))+"<small>°C</small>";
+    $("cloudAge").textContent="实时";
+    $("cloudAge").parentElement.querySelector(".dot").className="dot ok";
+    $("cloudDot").parentElement.classList.remove("stale");
+  } else {
+    $("reevLabel").textContent="增程器";
+    $("eb1k").textContent="电池容量"; $("eb1v").innerHTML="31.73<small>kWh</small>";
+    $("eb2k").textContent="SOC 基准";
+    $("eb3k").textContent="已用电量";
+    $("soc").innerHTML=(v.soc==null?"--":Math.round(v.soc))+"<small>%</small>";
+    $("range").innerHTML=(v.range==null?"--":Math.round(v.range))+"<small>km</small>";
+    $("socArc").setAttribute("stroke-dashoffset",314.16*(1-clamp((v.soc||0)/100,0,1)));
+    const rb=$("reev");
+    rb.textContent = v.reev==="on"?"发电中":v.reev==="off"?"纯电 / 未介入":"未同步";
+    rb.className="badge"+(v.reev==="on"?" on":"");
+    $("srcLabel").textContent=v.source;
+    const age=Math.floor((Date.now()-v.ts)/1000);
+    const ageTxt = v.source.includes("HA") ? (age<60?age+"秒前":Math.floor(age/60)+"分钟前") : v.source;
+    $("cloudAge").textContent=ageTxt;
+    $("cloudAge").parentElement.querySelector(".dot").className="dot "+(age>600?"warn":v.source.includes("HA")?"ok":"");
+    $("cloudDot").parentElement.classList.toggle("stale",age>600);
+  }
+
+  // 顶栏 GPS 状态
+  const obdSpd=obdLive && o.speed!=null && Date.now()-o.speedTs<3000;
+  $("gpsDot").className="dot "+(state.mode==="demo"?"ok":obdSpd?"ok":state.gpsOk?(state.gpsAcc>25?"warn":"ok"):"err");
+  $("gpsAcc").textContent=state.mode==="demo"?"模拟":obdSpd?"OBD":state.gpsOk?(state.gpsAcc==null?"--":Math.round(state.gpsAcc)+"m"):"离线";
+  const satTxt = state.satellites>0 ? " · "+state.satellites+" 星" : "";
+  const obdTxt = obdLive ? " · <b>OBD CAN</b> 已接入"+(obdSpd?"（车速 010D）":"（车速回退 GPS）") : "";
+  $("srcTxt").innerHTML=state.mode==="demo"
+    ? "模式：<b>演示</b> · 内置城市/高架驾驶曲线，无需出门即可预览 UI"
+    : (isNativeApp()?"模式：<b>原生 App · GPS</b>":"模式：<b>实时 GPS</b>")+
+      " · 卫星定位（延迟约 1~2s），非 CAN 车速"+satTxt+obdTxt;
+}
+
+/* ---------- trip accumulation ---------- */
+function accumulate(dt){
+  const v=state.speed;
+  if(v>state.stopThr){
+    state.trip.driveSec+=dt;
+    state.trip.km += v*dt/3600;
+    state.trip.maxSpeed=Math.max(state.trip.maxSpeed,v);
+  }
+  if(state.trip.socBase==null && state.vehicle.soc!=null && v>state.stopThr){
+    state.trip.socBase=state.vehicle.soc; state.trip.kmAtBase=state.trip.km;
+  }
+  // G 事件判定
+  const now=Date.now();
+  if(now-state.gLastEventTs>1200){
+    if(state.gLong>0.25){ state.gEvents.acc++; state.gLastEventTs=now; }
+    else if(state.gLong<-0.30){ state.gEvents.brake++; state.gLastEventTs=now; }
+  }
+  state.gPeak=Math.max(state.gPeak,Math.hypot(state.gLong,state.gLat));
+}
+
+/* ---------- demo profile ---------- */
+function demoStep(t,dt){
+  const c=t%90;
+  let target=0;
+  if(c<6) target=c/6*22;
+  else if(c<20) target=22+Math.sin(c*0.7)*3;
+  else if(c<32) target=22+(c-20)/12*64;
+  else if(c<52) target=86+Math.sin(c*0.5)*4;
+  else if(c<58) target=86-(c-52)/6*58;
+  else if(c<70) target=28+Math.sin(c*0.6)*4;
+  else if(c<80) target=Math.max(0,28-(c-70)/10*28);
+  else target=0;
+  const prev=state.speed;
+  state.speed += (target-state.speed)*Math.min(1,dt*3.2);
+  const dv=(state.speed-prev)/Math.max(dt,0.016)/3.6; // m/s^2 -> g
+  state.gLong = state.gLong*0.82 + dv*0.18;
+  state.gLat = Math.sin(c*0.35)*0.06 + (c>30&&c<52?0.07:0);
+  state.heading = (128 + c*0.35)%360;
+  state.gpsAlt = 42 + Math.sin(c*0.08)*6;
+  // 演示电量缓慢下降
+  if(state.vehicle.soc>20) state.vehicle.soc = Math.max(20,state.vehicle.soc - dt*0.004);
+  if(state.vehicle.range>100) state.vehicle.range = Math.max(100,state.vehicle.range - dt*0.02);
+  state.vehicle.ts=Date.now();
+  accumulate(dt);
+}
+
+/* ---------- real GPS (native bridge first, browser fallback) ---------- */
+const isNativeApp = () => !!(window.S7Native && window.S7Native.isNative && window.S7Native.isNative());
+
+function handleGpsFix(o){
+  state.gpsOk=true; state.gpsLastTs=Date.now();
+  state.gpsAcc=o.accuracy;
+  state.gpsAlt=o.altitude;
+  state.satellites=o.satellites;
+  if(o.hasHeading && Number.isFinite(o.heading)){
+    const ang=screen.orientation?screen.orientation.angle:(window.orientation||0);
+    const off=ang===90?90:(ang===270||ang===-90)?-90:ang===180?180:0;
+    state.heading=(o.heading+off+360)%360;
+  }
+  let raw = (o.hasSpeed && Number.isFinite(o.speedKmh)) ? o.speedKmh : null;
+  if(raw==null && o.fallbackSpeed>0) raw=o.fallbackSpeed;
+  if(raw==null && state.lastPos && o.lat!=null){
+    const dist=haversine(state.lastPos.lat,state.lastPos.lon,o.lat,o.lon);
+    const dt=(Date.now()-state.lastPos.ts)/1000;
+    if(dt>0.3 && o.accuracy<30) raw=dist/dt*3.6;
+  }
+  if(raw!=null){
+    state.speedRaw=raw;
+    const alpha=clamp(0.12+(10-state.smooth)*0.055,0.08,0.7);
+    state.speed = state.speed*(1-alpha)+raw*alpha;
+    if(state.speed<state.stopThr && raw<state.stopThr+1.5) state.speed=0;
+  }
+  if(o.lat!=null) state.lastPos={lat:o.lat,lon:o.lon,ts:Date.now()};
+}
+
+window.onS7Gps = d => handleGpsFix({
+  hasSpeed:!!d.hasSpeed, speedKmh:d.speed, fallbackSpeed:d.fallbackSpeed||-1,
+  accuracy:d.accuracy, hasHeading:!!d.hasHeading, heading:d.heading,
+  altitude:d.altitude, satellites:d.satellites, lat:null, lon:null
+});
+window.onS7Motion = d => {
+  state.gLong = state.gLong*0.7 + clamp(d.long,-1,1)*0.3;
+  state.gLat  = state.gLat*0.7  + clamp(d.lat,-1,1)*0.3;
+  $("gSrc").textContent="原生传感器";
+};
+
+function startGps(){
+  if(isNativeApp()){
+    $("gSrc").textContent="原生 GPS / 传感器";
+    window.S7Native.startGps();
+    startNativeMotion();
+    return;
+  }
+  if(!("geolocation" in navigator)){ alert("当前浏览器不支持定位"); return; }
+  if(!window.isSecureContext){
+    $("notice").classList.remove("hidden");
+    $("notice").innerHTML="<span>⚠ <b>需要 HTTPS</b>：浏览器禁止在非安全页面读取 GPS 与运动传感器。请把本文件部署到 HTTPS 地址后打开，或安装原生 App。</span><button onclick=\"document.getElementById('notice').classList.add('hidden')\">知道了</button>";
+  }
+  navigator.geolocation.watchPosition(pos=>{
+    const c=pos.coords;
+    handleGpsFix({
+      hasSpeed:c.speed!=null && Number.isFinite(c.speed), speedKmh:(c.speed||0)*3.6, fallbackSpeed:-1,
+      accuracy:c.accuracy, hasHeading:c.heading!=null && Number.isFinite(c.heading), heading:c.heading,
+      altitude:c.altitude, satellites:-1, lat:c.latitude, lon:c.longitude
+    });
+  }, err=>{
+    state.gpsOk=false;
+    $("srcTxt").innerHTML="模式：<b>实时 GPS</b> · <span style='color:var(--amber)'>定位失败："+
+      ({1:"权限被拒绝",2:"信号不可用",3:"定位超时"}[err.code]||"未知")+"</span>";
+  },{enableHighAccuracy:true,maximumAge:0,timeout:12000});
+}
+function startNativeMotion(){
+  if(window.S7Native && window.S7Native.startMotion) window.S7Native.startMotion();
+}
+function haversine(lat1,lon1,lat2,lon2){
+  const R=6371000,r=Math.PI/180;
+  const dLat=(lat2-lat1)*r,dLon=(lon2-lon1)*r;
+  const a=Math.sin(dLat/2)**2+Math.cos(lat1*r)*Math.cos(lat2*r)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(a));
+}
+
+/* ---------- motion sensors ---------- */
+let grav={x:0,y:0,z:0}, gravInit=false;
+function onMotion(e){
+  const a=e.accelerationIncludingGravity || e.acceleration;
+  if(!a || a.x==null) return;
+  if(!gravInit){ grav={x:a.x,y:a.y,z:a.z}; gravInit=true; $("gSrc").textContent="传感器已校准"; return; }
+  grav.x=grav.x*0.92+a.x*0.08; grav.y=grav.y*0.92+a.y*0.08; grav.z=grav.z*0.92+a.z*0.08;
+  const lx=a.x-grav.x, ly=a.y-grav.y, lz=a.z-grav.z;
+  // 横屏 landscape-primary：屏幕 X 轴大致对应车辆纵向，Y 轴对应横向
+  const ang=screen.orientation?screen.orientation.angle:(window.orientation||0);
+  const long = (ang===90||ang===-270)? -ly : (ang===-90||ang===90*3)? ly : lx;
+  const lat  = (ang===90||ang===-270)?  lx : (ang===-90||ang===90*3)? -lx : ly;
+  state.gLong = state.gLong*0.75 + clamp(long/9.81,-1,1)*0.25;
+  state.gLat  = state.gLat*0.75  + clamp(lat/9.81,-1,1)*0.25;
+}
+function onOrient(e){
+  if(state.heading!=null && e.webkitCompassHeading!=null){ state.heading=e.webkitCompassHeading; return; }
+  if(e.alpha!=null && state.speed<3){ /* 保留 GPS 航向，避免磁偏漂移 */ }
+}
+function initSensors(){
+  if(isNativeApp()){ startNativeMotion(); return; }
+  if(typeof DeviceMotionEvent!=="undefined"){
+    if(typeof DeviceMotionEvent.requestPermission==="function"){
+      DeviceMotionEvent.requestPermission().then(r=>{ if(r==="granted") window.addEventListener("devicemotion",onMotion); }).catch(()=>{});
+    } else window.addEventListener("devicemotion",onMotion);
+  }
+  if(typeof DeviceOrientationEvent!=="undefined"){
+    if(typeof DeviceOrientationEvent.requestPermission==="function"){
+      DeviceOrientationEvent.requestPermission().then(r=>{ if(r==="granted") window.addEventListener("deviceorientation",onOrient); }).catch(()=>{});
+    } else window.addEventListener("deviceorientation",onOrient);
+  }
+}
+
+/* ---------- mode / sheets / settings ---------- */
+function setMode(m){
+  state.mode=m;
+  $("btnDemo").classList.toggle("active",m==="demo");
+  $("btnGps").classList.toggle("active",m==="gps");
+  if(m==="gps"){ state.demoStart=performance.now(); startGps(); initSensors(); }
+  else { state.heading=null; state.gLong=0; state.gLat=0; }
+  $("gSrc").textContent=m==="demo"?"演示曲线":"等待传感器";
+}
+function toggleSheet(name){
+  ["energy","settings","obd"].forEach(n=>$("sheet-"+n).classList.toggle("open",n===name));
+  if(name==="energy"){
+    $("inSoc").value=Math.round(state.vehicle.soc); $("inRange").value=Math.round(state.vehicle.range); $("inReev").value=state.vehicle.reev;
+  }
+}
+function applyManual(){
+  const soc=parseFloat($("inSoc").value), range=parseFloat($("inRange").value);
+  if(!Number.isNaN(soc)){ state.vehicle.soc=clamp(soc,0,100); state.vehicle.baseSoc=state.vehicle.soc; }
+  if(!Number.isNaN(range)){ state.vehicle.range=Math.max(0,range); state.vehicle.baseRange=state.vehicle.range; }
+  state.vehicle.reev=$("inReev").value;
+  state.vehicle.source="手动输入"; state.vehicle.ts=Date.now();
+  toggleSheet(null);
+}
+function applySettings(){
+  state.limit=parseInt($("setLimit").value,10)||0;
+  state.smooth=parseInt($("setSmooth").value,10);
+  state.stopThr=parseInt($("setStop").value,10);
+  $("setSmoothV").textContent=state.smooth;
+  $("setStopV").textContent=state.stopThr;
+}
+function resetTrip(){
+  state.trip={km:0,driveSec:0,maxSpeed:0,socBase:state.vehicle.soc,kmAtBase:0};
+  state.gPeak=0; state.gEvents={acc:0,brake:0};
+  toggleSheet(null);
+}
+function toggleFullscreen(){
+  if(!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});
+  else document.exitFullscreen?.();
+}
+async function requestWake(){
+  if(isNativeApp()){
+    window.S7Native.keepScreenOn(true);
+    $("wakePill").style.display="inline-flex";
+    return;
+  }
+  try{
+    if("wakeLock" in navigator){ state.wakeLock=await navigator.wakeLock.request("screen"); $("wakePill").style.display="inline-flex"; }
+    else alert("当前浏览器不支持屏幕常亮 API，请在 Flyme 设置中关闭自动锁屏");
+  }catch(e){ alert("常亮开启失败："+e.message); }
+}
+function releaseWake(){
+  if(isNativeApp() && window.S7Native.keepScreenOn) window.S7Native.keepScreenOn(false);
+  state.wakeLock?.release(); state.wakeLock=null; $("wakePill").style.display="none";
+}
+
+/* ---------- optional Home Assistant cloud adapter ---------- */
+function setHaStatus(msg){ $("haStatus").textContent=msg; }
+function disconnectHA(){
+  if(state.haTimer) clearInterval(state.haTimer);
+  state.haTimer=null;
+  if(state.haWs){ try{state.haWs.close();}catch(e){} state.haWs=null; }
+  setHaStatus("已断开 HA 同步");
+}
+function connectHA(){
+  const url=$("haUrl").value.trim(), token=$("haToken").value.trim();
+  const socE=$("haSoc").value.trim(), rangeE=$("haRange").value.trim();
+  if(!url||!token){ setHaStatus("请填写 HA WebSocket 地址与令牌"); return; }
+  disconnectHA();
+  let id=1;
+  try{
+    const ws=new WebSocket(url);
+    state.haWs=ws;
+    ws.onopen=()=>{ setHaStatus("已连接，等待认证…"); ws.send(JSON.stringify({type:"auth",access_token:token})); };
+    ws.onmessage=ev=>{
+      let m; try{m=JSON.parse(ev.data);}catch(e){return;}
+      if(m.type==="auth_required") return;
+      if(m.type==="auth_invalid"){ setHaStatus("认证失败，请检查令牌"); disconnectHA(); return; }
+      if(m.type==="auth_ok"){
+        setHaStatus("认证成功，正在订阅实体…");
+        const entities=[socE,rangeE].filter(Boolean);
+        ws.send(JSON.stringify({id:id++,type:"subscribe_events",event_type:"state_changed"}));
+        ws.send(JSON.stringify({id:id++,type:"get_states"}));
+      }
+      if(m.type==="result" && m.success && Array.isArray(m.result)){
+        m.result.forEach(s=>mapHA(s.entity_id,s.state));
+        setHaStatus("HA 同步中 · 实体状态已读取");
+      }
+      if(m.type==="event" && m.event && m.event.data && m.event.data.new_state){
+        const s=m.event.data.new_state; mapHA(s.entity_id,s.state);
+      }
+    };
+    ws.onerror=()=>setHaStatus("连接失败：请确认 WSS 地址与证书有效");
+    ws.onclose=()=>setHaStatus("连接已关闭");
+  }catch(e){ setHaStatus("连接异常："+e.message); }
+}
+function mapHA(entity,val){
+  if(!entity) return;
+  const n=parseFloat(val); if(Number.isNaN(n)) return;
+  const socE=$("haSoc").value.trim(), rangeE=$("haRange").value.trim();
+  if(socE && entity===socE) state.vehicle.soc=clamp(n,0,100);
+  if(rangeE && entity===rangeE) state.vehicle.range=Math.max(0,n);
+  state.vehicle.source="HA 云端同步"; state.vehicle.ts=Date.now();
+}
+
+/* ---------- BLE ELM327 OBD transport (native + Web Bluetooth) ---------- */
+const BLE_UUIDS = [
+  {s:"6e400001-b5a3-f393-e0a9-e50e24dcca9e", w:"6e400002-b5a3-f393-e0a9-e50e24dcca9e", n:"6e400003-b5a3-f393-e0a9-e50e24dcca9e"}, // Nordic / OBDLink MX+
+  {s:"0000ffe0-0000-1000-8000-00805f9b34fb", w:"0000ffe1-0000-1000-8000-00805f9b34fb", n:"0000ffe1-0000-1000-8000-00805f9b34fb"}, // HM-10 / Vgate BLE
+  {s:"49535343-fe7d-4ae5-8fa9-9fafd205e455", w:"49535343-8841-43f4-a8d4-ecbe34729bb3", n:"49535343-1e4d-4bd9-ba61-23c2476475df"}, // ISSC
+  {s:"0000fff0-0000-1000-8000-00805f9b34fb", w:"0000fff1-0000-1000-8000-00805f9b34fb", n:"0000fff2-0000-1000-8000-00805f9b34fb"}
+];
+function obdLog(msg){
+  const el=$("obdLog");
+  el.innerHTML="["+new Date().toTimeString().slice(0,8)+"] "+msg+(el.innerHTML?"<br>"+el.innerHTML:"");
+}
+function obdStatus(){
+  const t=$("obdTag");
+  t.textContent=state.obd.connected?"OBD 已连接":"OBD 未连接";
+  t.style.color=state.obd.connected?"var(--green)":"";
+  $("btnObd").classList.toggle("active",state.obd.connected);
+}
+
+class WebBleTransport {
+  constructor(){ this.buf=""; this.waiter=null; this.rx=null; this.tx=null; this.name=""; }
+  async connect(){
+    if(!navigator.bluetooth) throw new Error("此浏览器不支持 Web Bluetooth，请使用 Android Chrome 或原生 App");
+    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:BLE_UUIDS.map(u=>u.s)});
+    const srv=await dev.gatt.connect();
+    for(const u of BLE_UUIDS){
+      try{
+        const svc=await srv.getPrimaryService(u.s);
+        const list=await svc.getCharacteristics();
+        const w=list.find(c=>c.properties.write||c.properties.writeWithoutResponse);
+        const n=list.find(c=>c.properties.notify);
+        if(!w||!n) continue;
+        this.rx=w; this.tx=n;
+        await n.startNotifications();
+        n.addEventListener("characteristicvaluechanged",e=>this.onChunk(new TextDecoder().decode(e.target.value)));
+        this.name=dev.name||"BLE OBD";
+        return this.name;
+      }catch(e){}
+    }
+    throw new Error("未找到兼容的 BLE UART 服务，请确认适配器支持 BLE（非经典蓝牙）");
+  }
+  onChunk(s){
+    this.buf+=s;
+    if(this.buf.includes(">") && this.waiter){ const r=this.buf; this.buf=""; const f=this.waiter; this.waiter=null; f(r); }
+  }
+  async write(cmd){ await this.rx.writeValue(new TextEncoder().encode(cmd+"\r")); }
+  disconnect(){ try{ this.tx?.stopNotifications(); }catch(e){} }
+}
+
+class NativeBleTransport {
+  constructor(){ this.buf=""; this.waiter=null; }
+  async connect(addr){
+    if(!isNativeApp() || !window.S7Native.obdConnect) throw new Error("当前 App 版本不支持原生 BLE，请用浏览器版或更新 App");
+    return await new Promise((resolve,reject)=>{
+      window.__obdConnCb={ok:name=>resolve(name||"BLE OBD"),err:msg=>reject(new Error(msg))};
+      window.S7Native.obdConnect(addr||"");
+    });
+  }
+  onChunk(s){
+    this.buf+=s;
+    if(this.buf.includes(">") && this.waiter){ const r=this.buf; this.buf=""; const f=this.waiter; this.waiter=null; f(r); }
+  }
+  async write(cmd){ window.S7Native.obdSend(cmd+"\r"); }
+  disconnect(){ if(window.S7Native.obdDisconnect) window.S7Native.obdDisconnect(); }
+}
+window.onS7ObdDevices = list => {
+  const box=$("obdScanList");
+  if(!list || !list.length){ obdLog("未扫描到 BLE 设备，请确认适配器已插入并通电"); return; }
+  box.innerHTML="<div style='font-size:11px;color:var(--dim);margin-bottom:6px'>扫描到的设备（点选连接）：</div>"+
+    list.map(d=>`<button style="margin:0 6px 6px 0" onclick="obdConnect('${d.address}')">${d.name||"OBD BLE"} · ${d.address.slice(-5)}</button>`).join("");
+  obdLog("扫描到 "+list.length+" 个 BLE 设备");
+};
+window.onS7BleData = s => state.obd.transport && state.obd.transport.onChunk(s);
+
+function obdSendOne(cmd){
+  const o=state.obd;
+  if(!o.transport) return Promise.reject(new Error("未连接"));
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{ o.transport.waiter=null; reject(new Error("超时: "+cmd)); },3500);
+    o.transport.waiter=raw=>{ clearTimeout(timer); resolve(raw); };
+    o.transport.write(cmd).catch(e=>{ clearTimeout(timer); o.transport.waiter=null; reject(e); });
+  });
+}
+function obdSerial(cmd){
+  const list=Array.isArray(cmd)?cmd:[cmd], o=state.obd;
+  o.queue = o.queue.catch(()=>{}).then(async()=>{
+    let last="";
+    for(const c of list) last=await obdSendOne(c);
+    return last;
+  });
+  return o.queue;
+}
+const obdDelay = ms => new Promise(r=>setTimeout(r,ms));
+
+async function obdConnect(addr){
+  try{
+    obdLog("正在连接 BLE OBD…");
+    const tr = isNativeApp() ? new NativeBleTransport() : new WebBleTransport();
+    if(isNativeApp() && !addr){ window.S7Native.obdScan(); obdLog("正在扫描附近 BLE 设备…"); return; }
+    const name=await tr.connect(addr);
+    state.obd.transport=tr; state.obd.connected=true; obdStatus();
+    obdLog("已连接 "+name+"，初始化 ELM327…");
+    await obdSerial("ATZ"); await obdDelay(600);
+    for(const c of ["ATE0","ATL0","ATS0","ATH1","ATST32","ATSP6"]) await obdSerial(c);
+    obdLog("初始化完成：ATSP6 (CAN 500k), ATH1");
+    if(state.mode==="demo") setMode("gps");
+    pollObd();
+  }catch(e){ obdLog("连接失败："+e.message); }
+}
+function obdDisconnect(){
+  const o=state.obd;
+  if(o.timer) clearInterval(o.timer); o.timer=null;
+  o.transport?.disconnect(); o.transport=null; o.connected=false; o.hdr="";
+  o.soc=o.volt=o.curr=o.power=o.tmax=o.tmin=o.chg=o.speed=o.gLong=o.gLat=null;
+  obdStatus(); obdLog("已断开");
+}
+function extractHex(raw, marker){
+  const hex=raw.replace(/[^0-9A-Fa-f]/g,"").toUpperCase();
+  const i=hex.indexOf(marker);
+  return i<0?null:hex.slice(i+marker.length);
+}
+const u16=(h,o)=>(parseInt(h.substr(o*2,2),16)<<8)+parseInt(h.substr(o*2+2,2),16);
+const s16=(h,o)=>{ const v=u16(h,o); return v>32767?v-65536:v; };
+const u8=(h,o)=>parseInt(h.substr(o*2,2),16);
+
+const OBD_CMDS=[
+  {id:"soc",   hdr:"7A1", tx:"22F22F", rx:"62F22F", ms:900},
+  {id:"volt",  hdr:"7A1", tx:"22F228", rx:"62F228", ms:900},
+  {id:"curr",  hdr:"7A1", tx:"22F229", rx:"62F229", ms:600},
+  {id:"tmax",  hdr:"7A1", tx:"22F252", rx:"62F252", ms:5000},
+  {id:"tmin",  hdr:"7A1", tx:"22F253", rx:"62F253", ms:5000},
+  {id:"chg",   hdr:"7A1", tx:"22F25C", rx:"62F25C", ms:3000},
+  {id:"esp",   hdr:"780", tx:"22FD05", rx:"62FD05", ms:250, opt:"obdUseEsp"},
+  {id:"speed", hdr:"7E0", tx:"010D",   rx:"410D",   ms:400, opt:"obdUseSpeed"}
+];
+function parseObd(id, hex){
+  const o=state.obd;
+  if(id==="soc"){
+    const a=o.socMode==="u8"?u8(hex,0):u16(hex,0)/10;
+    if(a>=0 && a<=100) o.soc=a;
+    else obdLog("SOC 数值异常("+a+")，请在 OBD 设置中切换 SOC 公式");
+  }
+  else if(id==="volt") o.volt=u16(hex,0)/10;
+  else if(id==="curr") o.curr=u16(hex,0)/10 + o.curOffset;
+  else if(id==="tmax") o.tmax=u8(hex,0)-40;
+  else if(id==="tmin") o.tmin=u8(hex,0)-40;
+  else if(id==="chg")  o.chg=["待机","充电中","已充满","已停止"][u8(hex,0)]||"未知";
+  else if(id==="esp" && hex.length>=16){
+    o.gLong=clamp(s16(hex,4)/100,-3,3);
+    o.gLat=clamp(s16(hex,6)/100,-3,3);
+    o.gTs=Date.now();
+  }
+  else if(id==="speed"){
+    o.speed=u8(hex,0); o.speedTs=Date.now();
+  }
+  if(o.volt!=null && o.curr!=null) o.power=o.volt*o.curr/1000;
+}
+function pollObd(){
+  const o=state.obd;
+  if(o.timer) clearInterval(o.timer);
+  let idx=0, lastRun={};
+  o.timer=setInterval(()=>{
+    if(!o.connected || !o.transport) return;
+    for(let n=0;n<OBD_CMDS.length;n++){
+      const c=OBD_CMDS[(idx+n)%OBD_CMDS.length];
+      if(c.opt && !$(c.opt).checked) continue;
+      if(Date.now()-(lastRun[c.id]||0) < c.ms) continue;
+      idx=(idx+n+1)%OBD_CMDS.length; lastRun[c.id]=Date.now();
+      (async()=>{
+        try{
+          const seq = o.hdr!==c.hdr ? ["ATSH"+c.hdr, c.tx] : [c.tx];
+          o.hdr=c.hdr;
+          const raw=await obdSerial(seq);
+          if(/NO DATA|ERROR|\?/i.test(raw)){ if(c.id==="speed" && o.speed!=null) o.speed=null; return; }
+          const hex=extractHex(raw,c.rx);
+          if(hex && hex.length>=2) parseObd(c.id,hex);
+        }catch(e){ obdLog(c.id+" 读取失败："+e.message); }
+      })();
+      break;
+    }
+  },220);
+}
+function onCurMode(){
+  const v=$("obdCurMode").value;
+  $("obdCurCustomWrap").style.display=v==="custom"?"block":"none";
+  if(v!=="custom") state.obd.curOffset=parseFloat(v);
+}
+function obdSaveCal(){
+  state.obd.socMode=$("obdSocMode").value;
+  onCurMode();
+  if($("obdCurMode").value==="custom") state.obd.curOffset=parseFloat($("obdCurOffset").value)||-1000;
+  obdLog("校准已保存：SOC="+state.obd.socMode+", 电流偏移="+state.obd.curOffset+" A");
+  toggleSheet(null);
+}
+
+/* ---------- boot ---------- */
+applySettings();
+$("obdSocMode").value=state.obd.socMode;
+$("obdCurMode").value="-1000";
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) state.lastTick=performance.now(); });
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
