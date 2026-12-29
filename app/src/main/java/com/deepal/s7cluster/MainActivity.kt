@@ -56,6 +56,29 @@ class MainActivity : AppCompatActivity() {
         requestPermissionsIfNeeded()
     }
 
+    /** 首次启动时一次性申请定位、蓝牙与通知权限，避免进入仪表后再弹窗遮挡。 */
+    private fun requestPermissionsIfNeeded() {
+        val perms = mutableListOf<String>()
+        if (!hasFineLocation()) perms.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        perms.add(
+            if (Build.VERSION.SDK_INT >= 31) Manifest.permission.BLUETOOTH_SCAN
+            else Manifest.permission.BLUETOOTH
+        )
+        if (Build.VERSION.SDK_INT >= 31) perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                this, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val missing = perms.distinct().filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQ_BOOT)
+        }
+    }
+
     private fun applyImmersive() {
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
@@ -145,10 +168,13 @@ class MainActivity : AppCompatActivity() {
                 pendingBleAction?.invoke()
             }
             pendingBleAction = null
+        } else if (requestCode == REQ_BOOT && hasFineLocation()) {
+            bridge.onPermissionsGranted()
         }
     }
 
     companion object {
+        private const val REQ_BOOT = 1000
         private const val REQ_LOCATION = 1001
         private const val REQ_BLE = 1002
     }
